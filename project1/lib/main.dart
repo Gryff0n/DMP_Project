@@ -6,7 +6,9 @@ import 'package:latlong2/latlong.dart'; //pour la map
 
 import 'package:http/http.dart' as http;  //pour les reqêtes
 
-import 'dart:convert';  //pour json.decode ou encode
+import 'dart:convert';   //pour json.decode ou encode
+
+import 'package:project1/place.dart'; //petite classe composée d'un nom et latlong
 
 void main() {
   runApp(const MyApp());
@@ -50,7 +52,7 @@ class _HomePageState extends State<HomePage> {
     final uri = Uri.https('nominatim.openstreetmap.org', '/search', { //on créé l'uri
       'q': query,
       'format': 'json',
-      'limit': '1',
+      'limit': '5',   //on récupère 5 propositions a afficher dans la liste
     });
 
     try {
@@ -67,18 +69,29 @@ class _HomePageState extends State<HomePage> {
 
       //on entre dans le cas où la requête est succesful
       final results = jsonDecode(response.body) as List<dynamic>;
-      if (results.isEmpty) {
+      final places = results  //on parse les différents résultats dans une map pour les afficher dans la liste
+        .map((r) => Place(
+              name: r['display_name'] as String,
+              point: LatLng(
+                double.parse(r['lat'] as String),
+                double.parse(r['lon'] as String),
+              ),
+            ))
+        .toList();
+
+      if (places.isEmpty) { //si il y a aucun résultat
         _showMessage('Lieu introuvable');
         return;
       }
 
-      //on récupère les infos qui nous intéresse dans la réponse
-      final lat = double.parse(results[0]['lat'] as String);
-      final lon = double.parse(results[0]['lon'] as String);
-      final point = LatLng(lat, lon);
+      if (places.length == 1) { //un seul lieu = on y va
+        _goTo(places.first.point);
+        return;
+      }
 
-      setState(() => _selected = point);    //MAJ de l'état avec le nouveau point
-      _mapController.move(point, 12);
+      if (!mounted) return; //si le user est parti de la page on arrête
+      final chosen = await _askPlace(places); //on ask l'endroit
+      if (chosen != null) _goTo(chosen.point);  
     } catch (e) {
       _showMessage('Recherche impossible : $e');
     }
@@ -87,6 +100,33 @@ class _HomePageState extends State<HomePage> {
   void _showMessage(String text) {
     if (!mounted) return; //au cas ou le user est parti de la page entre la validation de la search et l'affichage du warning
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));  //affichage du warning
+  }
+
+  //appelée quand on appuie longtemps a un endroit sur la map.
+  void _selectPoint(LatLng point) {
+    _goTo(point, zoom: _mapController.camera.zoom);
+  }
+
+  //appelée quand on choisi un lieu
+  void _goTo(LatLng point, {double zoom = 12}) {
+    setState(() => _selected = point);
+    _mapController.move(point, zoom);
+  }
+
+  Future<Place?> _askPlace(List<Place> places) {
+    return showModalBottomSheet<Place>(
+      context: context,
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        children: [
+          for (final place in places)
+            ListTile(
+              title: Text(place.name),
+              onTap: () => Navigator.pop(context, place), //on ferme la liste et on return le lieu choisi
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -99,9 +139,10 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: FlutterMap(
                 mapController: _mapController,
-                options: const MapOptions(
-                  initialCenter: LatLng(47.9029, 1.9093), // Orléans, remplacer par position du user a terme.
+                options: MapOptions(
+                  initialCenter: const LatLng(47.9029, 1.9093), // Orléans, remplacer par position du user a terme.
                   initialZoom: 6,
+                  onLongPress: (tapPosition, point) => _selectPoint(point), //appui long sur la map
                 ),
                 children: [
                   TileLayer(
@@ -124,6 +165,10 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ],
                     ),
+                    SimpleAttributionLayer(
+                    builder: (context) =>
+                        const Text('OpenStreetMap contributors'),
+                  ),
                 ],
               ),
             ),
