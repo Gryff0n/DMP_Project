@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';  // base
 
-
+import 'package:flutter_map_animations/flutter_map_animations.dart'; // 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart'; //pour la map
 
@@ -34,9 +34,9 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   final TextEditingController _searchController = TextEditingController();  //controleur de la barre de recherche
-  final MapController _mapController = MapController();   //controleur de la map  
+  late final _mapController = AnimatedMapController(vsync: this); //controleur de la map (Changement pour AnimatedMapcontroller pour fluidifier)
   LatLng? _selected;    //position selectionnée pour la map
   String? _addr; //adresse de la position selectionnée pour la map
 
@@ -128,7 +128,7 @@ class _HomePageState extends State<HomePage> {
   //appelée quand on appuie longtemps a un endroit sur la map.
   void _selectPoint(LatLng point) {
     final coords = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'; //Coordonées à afficher en attendant si une adresse existe
-    _goTo(point, zoom: _mapController.camera.zoom, addr: coords);
+    _goTo(point, zoom: _mapController.mapController.camera.zoom, addr: coords);
     _pointToAddr(point);
   }
 
@@ -138,7 +138,7 @@ class _HomePageState extends State<HomePage> {
       _selected = point;
       _addr = addr;
     });
-    _mapController.move(point, zoom);
+    _mapController.animateTo(dest: point);
   }
 
   Future<Place?> _askPlace(List<Place> places) {
@@ -157,6 +157,51 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _popupPlusInfos() {
+    showDialog(context: context,
+    builder: (dialogContext) {
+      final size = MediaQuery.of(dialogContext).size;
+
+      return Dialog(
+        insetPadding: const EdgeInsets.all(10),
+        child: SizedBox(
+          width: size.width*0.85,
+          height: size.height*0.7,
+          child: Stack(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, 40, 20, 20),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    children: [
+                      Text("Informations sur l'adresse :",
+                        textAlign: TextAlign.center, 
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        Text(_addr ?? "Aucune info",
+                        textAlign: TextAlign.center, 
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        ),
+                    ],
+                  ),
+                ),
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: IconButton(
+                    onPressed: () => Navigator.pop(dialogContext), 
+                    icon: const Icon(Icons.close)),
+                )
+            ],
+          ),
+        ),
+      );
+    },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -168,7 +213,7 @@ class _HomePageState extends State<HomePage> {
 
             Expanded(
               child: FlutterMap(
-                mapController: _mapController,
+                mapController: _mapController.mapController,
                 options: MapOptions(
                   initialCenter: const LatLng(47.9029, 1.9093), // Orléans, remplacer par position du user a terme.
                   initialZoom: 6,
@@ -205,9 +250,7 @@ class _HomePageState extends State<HomePage> {
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(fontSize: 10),
                                       ),
-                                      TextButton(onPressed: () {
-                                        /* TODO */
-                                      },
+                                      TextButton(onPressed: () => _popupPlusInfos(),
                                       child: const Text('Plus d\'infos')),
                                     ],
                                   ),
