@@ -38,6 +38,7 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _searchController = TextEditingController();  //controleur de la barre de recherche
   final MapController _mapController = MapController();   //controleur de la map  
   LatLng? _selected;    //position selectionnée pour la map
+  String? _addr; //adresse de la position selectionnée pour la map
 
   @override
   void dispose() {
@@ -85,16 +86,38 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (places.length == 1) { //un seul lieu = on y va
-        _goTo(places.first.point);
+        _goTo(places.first.point, addr: places.first.name);
         return;
       }
 
       if (!mounted) return; //si le user est parti de la page on arrête
       final chosen = await _askPlace(places); //on ask l'endroit
-      if (chosen != null) _goTo(chosen.point);  
+      if (chosen != null) _goTo(chosen.point, addr: chosen.name);  
     } catch (e) {
       _showMessage('Recherche impossible : $e');
     }
+  }
+
+  Future<void> _pointToAddr(LatLng point) async {
+  // On prépare la requete
+    final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', { //on créé l'uri
+      'lat': point.latitude.toString(),
+      'lon': point.longitude.toString(),
+      'format': 'json',
+    });
+
+    try {
+      final response = await http.get(uri, headers: {
+        'User-Agent': 'fr.univ_orleans.projet_Climat',
+      });
+      if (response.statusCode!=200) return; // Problème avec la requête, on stoppe
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final name = data['display_name'] as String?;
+
+      if (!mounted || _selected!=point || name==null) return; // Si on a bougé ou autre, on stoppe
+      setState(() => _addr=name);
+    } catch (_) {} // On ne fait rien car si on n'obtiens pas d'adresse les coordonnées sont affichées
   }
 
   void _showMessage(String text) {
@@ -104,12 +127,17 @@ class _HomePageState extends State<HomePage> {
 
   //appelée quand on appuie longtemps a un endroit sur la map.
   void _selectPoint(LatLng point) {
-    _goTo(point, zoom: _mapController.camera.zoom);
+    final coords = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'; //Coordonées à afficher en attendant si une adresse existe
+    _goTo(point, zoom: _mapController.camera.zoom, addr: coords);
+    _pointToAddr(point);
   }
 
   //appelée quand on choisi un lieu
-  void _goTo(LatLng point, {double zoom = 12}) {
-    setState(() => _selected = point);
+  void _goTo(LatLng point, {double zoom = 12, String? addr}) {
+    setState(() {
+      _selected = point;
+      _addr = addr;
+    });
     _mapController.move(point, zoom);
   }
 
@@ -132,6 +160,8 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(),
+      drawer: Drawer(),
       body: SafeArea(
         child: Column(
           children: [
@@ -155,12 +185,36 @@ class _HomePageState extends State<HomePage> {
                       markers: [
                         Marker(
                           point: _selected!,
-                          width: 40,
-                          height: 40,
-                          child: const Icon(
-                            Icons.location_on,
-                            color: Colors.red,
-                            size: 40,
+                          width: 240,
+                          height: 170,
+                          alignment: Alignment.topCenter,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Card(
+                                margin: EdgeInsets.zero,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _addr ?? 'Aucune info',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(fontSize: 10),
+                                      ),
+                                      TextButton(onPressed: () {
+                                        /* TODO */
+                                      },
+                                      child: const Text('Plus d\'infos')),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const Icon(Icons.location_on, color: Colors.blueAccent, size: 30),
+                            ],
                           ),
                         ),
                       ],
