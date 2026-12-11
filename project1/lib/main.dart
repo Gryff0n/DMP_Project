@@ -8,6 +8,10 @@ import 'package:latlong2/latlong.dart'; //pour la map
 
 import 'package:project1/place.dart'; //petite classe composée d'un nom et latlong
 import 'package:project1/services/nominatim_services.dart'; // Fonctions API Nominatim
+import 'package:project1/services/nasapower_services.dart'; //    "       "  NASA POWER
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:project1/widgets/temperatures.dart';
 
 void main() {
   runApp(const MyApp());
@@ -39,6 +43,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   final _client = http.Client();
   final _headers = {'User-Agent': 'fr.univ_orleans.projet_Climat'};
   late final _nominatim = NominatimServices(client: _client, headers: _headers);
+  late final _power = NasaPowerServices(client: _client, prefs: SharedPreferencesAsync());
   LatLng? _selected;    //position selectionnée pour la map
   String? _addr; //adresse de la position selectionnée pour la map
   int _mode = 0;
@@ -153,7 +158,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
                   alignment: Alignment.topCenter,
                   child: Column(
                     children: [
-                      Text("Informations sur le lieux choisi :",
+                      Text("Informations sur le lieu choisi :",
                         textAlign: TextAlign.center, 
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                         ),
@@ -161,6 +166,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
                         textAlign: TextAlign.center, 
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.blueGrey),
                         ),
+                        const SizedBox(height: 8),
+                        Expanded(child: _mode==1 ?
+                        TempsView(service: _power, point: _selected!)
+                        : const Center(child: Text('Le mode activé est en WIP'),))
                     ],
                   ),
                 ),
@@ -179,6 +188,26 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
     },
     );
   }
+
+  Future<void> _chargerTemps(LatLng point) async {
+    try {
+      final res = await _power.temperatures(point);
+      
+      if (!mounted) return;
+      final derniere = res.annees.last;
+      final src = res.fromCache ? 'Cache' : 'NASA POWER';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 1),
+        content: Text('$src : ${res.annees.length} années, '
+        '${derniere.annee} = ${derniere.temp} °C'),
+        ));
+    } catch(e) {
+    _showMessage('Températures indisonibles : $e');
+    }
+  }
+
+// -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
 
   @override
   Widget build(BuildContext context) {
