@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';  // base
+import 'dart:convert';   //pour json.decode ou encode
+import 'package:http/http.dart' as http;  //pour les reqêtes
 
 import 'package:flutter_map_animations/flutter_map_animations.dart'; // 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart'; //pour la map
 
-import 'package:http/http.dart' as http;  //pour les reqêtes
-
-import 'dart:convert';   //pour json.decode ou encode
-
 import 'package:project1/place.dart'; //petite classe composée d'un nom et latlong
+import 'package:project1/services/nominatim_services.dart'; // Fonctions API Nominatim
 
 void main() {
   runApp(const MyApp());
@@ -37,8 +36,13 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   final TextEditingController _searchController = TextEditingController();  //controleur de la barre de recherche
   late final _mapController = AnimatedMapController(vsync: this); //controleur de la map (Changement pour AnimatedMapcontroller pour fluidifier)
+  final _client = http.Client();
+  final _headers = {'User-Agent': 'fr.univ_orleans.projet_Climat'};
+  late final _nominatim = NominatimServices(client: _client, headers: _headers);
   LatLng? _selected;    //position selectionnée pour la map
   String? _addr; //adresse de la position selectionnée pour la map
+  int _mode = 0;
+  Map<String, String> _details = {}; //addr mais pas en un seul string, en mode propre
 
   @override
   void dispose() {
@@ -50,73 +54,30 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   Future<void> _onSearch(String query) async {
     if (query.trim().isEmpty) return; //si la barre de recherche est vide...
 
-    final uri = Uri.https('nominatim.openstreetmap.org', '/search', { //on créé l'uri
-      'q': query,
-      'format': 'json',
-      'limit': '5',   //on récupère 5 propositions a afficher dans la liste
-    });
-
     try {
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'fr.univ_orleans.projet_Climat',
-      });
+      final places = await _nominatim.search(query);
+      if (!mounted) return;
+      if (places.isEmpty) { _showMessage('Lieu introuvable'); return; }
 
-
-      //200 = success, donc si pas 200 => error
-      if (response.statusCode != 200) {   
-        _showMessage('Erreur du service de recherche (${response.statusCode})');
-        return;
-      }
-
-      //on entre dans le cas où la requête est succesful
-      final results = jsonDecode(response.body) as List<dynamic>;
-      final places = results  //on parse les différents résultats dans une map pour les afficher dans la liste
-        .map((r) => Place(
-              name: r['display_name'] as String,
-              point: LatLng(
-                double.parse(r['lat'] as String),
-                double.parse(r['lon'] as String),
-              ),
-            ))
-        .toList();
-
-      if (places.isEmpty) { //si il y a aucun résultat
-        _showMessage('Lieu introuvable');
-        return;
-      }
-
-      if (places.length == 1) { //un seul lieu = on y va
-        _goTo(places.first.point, addr: places.first.name);
-        return;
-      }
-
-      if (!mounted) return; //si le user est parti de la page on arrête
-      final chosen = await _askPlace(places); //on ask l'endroit
-      if (chosen != null) _goTo(chosen.point, addr: chosen.name);  
+      final chosen = places.length==1 ? places.first : await _askPlace(places);
+      if (chosen!=null && mounted)
+        _goTo(chosen.point, addr: chosen.name, details: chosen.details);
+    
     } catch (e) {
       _showMessage('Recherche impossible : $e');
     }
   }
 
   Future<void> _pointToAddr(LatLng point) async {
-  // On prépare la requete
-    final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', { //on créé l'uri
-      'lat': point.latitude.toString(),
-      'lon': point.longitude.toString(),
-      'format': 'json',
-    });
 
     try {
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'fr.univ_orleans.projet_Climat',
-      });
-      if (response.statusCode!=200) return; // Problème avec la requête, on stoppe
+      final place = await _nominatim.pointToAddr(point);
 
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final name = data['display_name'] as String?;
-
-      if (!mounted || _selected!=point || name==null) return; // Si on a bougé ou autre, on stoppe
-      setState(() => _addr=name);
+      if (!mounted || _selected!=point || place==null) return; // Si on a bougé ou autre, on stoppe
+      setState(() {
+        _addr = place.name;
+        _details = place.details;
+        });
     } catch (_) {} // On ne fait rien car si on n'obtiens pas d'adresse les coordonnées sont affichées
   }
 
@@ -133,10 +94,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   //appelée quand on choisi un lieu
-  void _goTo(LatLng point, {double zoom = 12, String? addr}) {
+  void _goTo(LatLng point, {double zoom = 12, String? addr, Map<String, String> details = const {}}) {
     setState(() {
       _selected = point;
       _addr = addr;
+      _details = details;
     });
     _mapController.animateTo(dest: point);
   }
@@ -157,6 +119,22 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
     );
   }
 
+  String _detailsToString(){
+      if(_addr == null) return "Pas d'informations";
+      String res = "";
+      final num = _details['house_number'];
+      if (num != null) res += num + " ";
+      final rue = _details['road'];
+      if (rue != null) res += rue + "\n";
+      if (res == "") res = "Pas de rue à cet endroit. \n";
+      final ville = _details['city'] ?? _details['town'] ?? _details['village'] ?? _details['hamlet'];
+      final cp = _details['postcode'];
+      if (cp != null) res += cp + " ";
+      if (ville != null) res += ville;
+      return res;
+
+  }
+
   void _popupPlusInfos() {
     showDialog(context: context,
     builder: (dialogContext) {
@@ -170,18 +148,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
           child: Stack(
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(20, 40, 20, 20),
+                padding: EdgeInsets.all(10),
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: Column(
                     children: [
-                      Text("Informations sur l'adresse :",
+                      Text("Informations sur le lieux choisi :",
                         textAlign: TextAlign.center, 
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                         ),
-                        Text(_addr ?? "Aucune info",
+                        Text(_detailsToString(),
                         textAlign: TextAlign.center, 
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.blueGrey),
                         ),
                     ],
                   ),
@@ -205,8 +183,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
       drawer: Drawer(),
+      bottomNavigationBar: BottomAppBar(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround, // pour répartir de manière propre les éléments
+          children: [
+            Builder(builder: (builder) => IconButton(icon: const Icon(Icons.menu), tooltip: "Favoris", onPressed: () => Scaffold.of(builder).openDrawer(),)), // Nécéssaire maintenant qu'on a plus une AppBar classique
+            IconButton(color: _mode==1 ? Colors.red : Colors.grey, icon: const Icon(Icons.thermostat_outlined), tooltip: "Mode réchauffement",
+              onPressed: () => setState(() => {_mode = 1}),),
+            IconButton(color: _mode==2 ? Colors.red : Colors.grey,icon: const Icon(Icons.looks_two), tooltip: "Placeholer",
+              onPressed: () => setState(() => {_mode = 2}),),
+            IconButton(color: _mode==3 ? Colors.red : Colors.grey,icon: const Icon(Icons.looks_3), tooltip: "Placeholder",
+              onPressed: () => setState(() => {_mode = 3}),),
+            IconButton(color: _mode==4 ? Colors.red : Colors.grey,icon: const Icon(Icons.looks_4), tooltip: "Placeholder",
+              onPressed: () => setState(() => {_mode = 4}),),
+          ],
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [
