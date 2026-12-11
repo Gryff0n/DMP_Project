@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/temperature_annuelle.dart';
-import '../place.dart';
+import '../models/place.dart';
 
 class NasaPowerServices {
 

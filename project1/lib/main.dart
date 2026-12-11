@@ -6,7 +6,7 @@ import 'package:flutter_map_animations/flutter_map_animations.dart'; //
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart'; //pour la map
 
-import 'package:project1/place.dart'; //petite classe composée d'un nom et latlong
+import 'package:project1/models/place.dart'; //petite classe composée d'un nom et latlong
 import 'package:project1/services/nominatim_services.dart'; // Fonctions API Nominatim
 import 'package:project1/services/nasapower_services.dart'; //    "       "  NASA POWER
 import 'package:shared_preferences/shared_preferences.dart';
@@ -146,14 +146,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
       final size = MediaQuery.of(dialogContext).size;
 
       return Dialog(
-        insetPadding: const EdgeInsets.all(10),
         child: SizedBox(
-          width: size.width*0.85,
-          height: size.height*0.7,
+          width: size.width*0.80,
+          height: size.height*0.80,
           child: Stack(
             children: [
               Padding(
-                padding: EdgeInsets.all(10),
+                padding: EdgeInsets.fromLTRB(10,30,10,10),
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: Column(
@@ -219,12 +218,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
           children: [
             Builder(builder: (builder) => IconButton(icon: const Icon(Icons.menu), tooltip: "Favoris", onPressed: () => Scaffold.of(builder).openDrawer(),)), // Nécéssaire maintenant qu'on a plus une AppBar classique
             IconButton(color: _mode==1 ? Colors.red : Colors.grey, icon: const Icon(Icons.thermostat_outlined), tooltip: "Mode réchauffement",
-              onPressed: () => setState(() => {_mode = 1}),),
-            IconButton(color: _mode==2 ? Colors.red : Colors.grey,icon: const Icon(Icons.looks_two), tooltip: "Placeholer",
+              onPressed: () => setState(() => {_mode == 1 ? _popupPlusInfos() : _mode = 1}),),
+            IconButton(color: _mode==2 ? Colors.orange : Colors.grey,icon: const Icon(Icons.lightbulb), tooltip: "Mode ensoleillement",
               onPressed: () => setState(() => {_mode = 2}),),
-            IconButton(color: _mode==3 ? Colors.red : Colors.grey,icon: const Icon(Icons.looks_3), tooltip: "Placeholder",
+            IconButton(color: _mode==3 ? Colors.green : Colors.grey,icon: const Icon(Icons.euro), tooltip: "Mode rendement toiture",
               onPressed: () => setState(() => {_mode = 3}),),
-            IconButton(color: _mode==4 ? Colors.red : Colors.grey,icon: const Icon(Icons.looks_4), tooltip: "Placeholder",
+            IconButton(color: _mode==4 ? Colors.red : Colors.grey,icon: const Icon(Icons.local_fire_department_rounded), tooltip: "Mode feux de forets",
               onPressed: () => setState(() => {_mode = 4}),),
           ],
         ),

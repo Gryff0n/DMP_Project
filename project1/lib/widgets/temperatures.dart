@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/temperature_annuelle.dart';
 import '../services/nasapower_services.dart';
+import '../logic/temperatures.dart';
 
 class TempsView extends StatefulWidget {
   final NasaPowerServices service;
@@ -49,11 +50,12 @@ class _TempsViewState extends State<TempsView> {
   @override
   Widget build(BuildContext context) {
     if (_err!=null) return Center(child: Text(_err!));
-    if (_annees==null) return const Center(child: CircularProgressIndicator());
+    if (_annees==null)return const Center(child: CircularProgressIndicator());
 
     return Column(children: [
       if (_fromCache)
         const Text('Données lues depuis le cache', style: TextStyle(fontSize: 12)),
+      Text(diffDepuis(_annees!)),
       Expanded(child: _modeGraph ? _graph(_annees!) : _cartes(_annees!)),
       Row(mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -82,7 +84,37 @@ class _TempsViewState extends State<TempsView> {
   }
 
   Widget _graph(List<TemperatureAnnuelle> annees) {
-    return Text('WIP');
+    const aucun = AxisTitles(sideTitles: SideTitles(showTitles: false));
+    return Padding(padding: const EdgeInsets.only(top: 10, right: 10), // cotés sans légende
+      child: LineChart(
+        LineChartData(
+        lineBarsData: [
+          LineChartBarData(spots: [ for (final a in annees) FlSpot(a.annee.toDouble(), a.temp) ],
+          dotData: const FlDotData(show: true), ),
+        ],
+        titlesData: FlTitlesData(
+          topTitles: aucun,
+          rightTitles: aucun,
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              interval: 10,
+              getTitlesWidget: (val, meta) => Text('${val.toInt()}', style: const TextStyle(fontSize: 10),
+              ),
+            ),
+          ),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 36,
+              getTitlesWidget: (val, meta) => Text(val.toStringAsFixed(1), style: const TextStyle(fontSize: 10),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+    );
   }
 
 }
