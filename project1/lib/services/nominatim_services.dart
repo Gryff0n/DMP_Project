@@ -1,3 +1,5 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -10,11 +12,11 @@ class NominatimServices {
   NominatimServices({required this.client, this.headers = const {}});
 
   Future<List<Place>> search(String query) async {
-    final uri = await Uri.https('nominatim.openstreetmap.org', '/search', { //on créé l'uri
+    final uri = Uri.https('nominatim.openstreetmap.org', '/search', { //on créé l'uri
       'q': query,
       'format': 'json',
       'limit': '5',   //on récupère 5 propositions a afficher dans la liste
-      'adressdetails': '1', //on active les tags ville, numéro adresse etc pour mapper dans une variable
+      'addressdetails': '1', //on active les tags ville, numéro adresse etc pour mapper dans une variable
     });
 
     final response = await client.get(uri, headers: headers);

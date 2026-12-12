@@ -21,8 +21,9 @@ class NasaPowerServices {
     final cle = 't2m_${lat}_${lon}_$fin';
 
     final enCache = await prefs.getString(cle);
-    if (enCache!=null)
+    if (enCache!=null) {
       return Temperatures(lireRep(enCache), fromCache: true);
+    }
 //https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=T2M&community=RE&latitude=..&longitude=..&start=1981&end=2025&format=JSON
     final uri = Uri.https('power.larc.nasa.gov', '/api/temporal/monthly/point', {
       'parameters': 'T2M',
@@ -35,8 +36,9 @@ class NasaPowerServices {
     }); 
 
     final rep = await client.get(uri);
-    if (rep.statusCode != 200)
+    if (rep.statusCode != 200) {
       throw Exception('Erreur de NASA POWER (${rep.statusCode})');
+    }
 
     final annees = lireRep(rep.body);
     if (annees.isEmpty) throw Exception('Aucune données reçues pour ce lieu');

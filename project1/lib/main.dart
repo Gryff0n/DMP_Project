@@ -1,3 +1,5 @@
+// ignore_for_file: curly_braces_in_flow_control_structures
+
 import 'package:material_ui/material_ui.dart';  // base
 import 'dart:convert';   //pour json.decode ou encode
 import 'package:http/http.dart' as http;  //pour les reqêtes
@@ -105,7 +107,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
       _addr = addr;
       _details = details;
     });
-    _mapController.animateTo(dest: point);
+    _mapController.animateTo(dest: point, zoom: zoom);
   }
 
   Future<Place?> _askPlace(List<Place> places) {
