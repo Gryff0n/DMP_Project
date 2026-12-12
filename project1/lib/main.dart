@@ -196,6 +196,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   }
 
   void _popupPlusInfos() {
+    final point = _selected;
+    if (point == null) return;  //ça crashait si on cliquait 2 fois au démarrage
     showDialog(context: context,
     builder: (dialogContext) {
       final size = MediaQuery.of(dialogContext).size;
