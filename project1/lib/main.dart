@@ -1,7 +1,7 @@
-// ignore_for_file: curly_braces_in_flow_control_structures
+// ignore_for_file: unintended_html_in_doc_comment, slash_for_doc_comments, unnecessary_set_literal, curly_braces_in_flow_control_structures
 
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';  // base
-import 'dart:convert';   //pour json.decode ou encode
 import 'package:http/http.dart' as http;  //pour les reqêtes
 
 import 'package:flutter_map_animations/flutter_map_animations.dart'; // 
@@ -14,6 +14,8 @@ import 'package:project1/services/nasapower_services.dart'; //    "       "  NAS
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:project1/widgets/temperatures.dart';
+import 'package:project1/services/favoris_services.dart';
+import 'package:project1/widgets/favoris_drawer.dart';
 
 void main() {
   runApp(const MyApp());
@@ -51,11 +53,59 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   int _mode = 0;
   Map<String, String> _details = {}; //addr mais pas en un seul string, en mode propre
 
+  //favoris
+  late final _favorisService = FavorisServices(prefs: SharedPreferencesAsync());
+  List<Place> _favoris = [];
+
+  bool get _estFavori => _selected != null && _favoris.any((p) => p.point == _selected);
+
   @override
   void dispose() {
     _searchController.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  // Méthodes pour gérer la localisation du device
+  @override
+  void initState() {
+    super.initState();
+    _chargerFavoris();
+    // Après la 1re image : la carte doit être affichée avant de piloter le contrôleur
+    WidgetsBinding.instance.addPostFrameCallback((_) => _locateDevice());
+  }
+
+  Future<void> _locateDevice({bool manual = false}) async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (manual) _showMessage('Localisation désactivée sur cet appareil');
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        if (manual) _showMessage('Permission de localisation refusée');
+        return;
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.low, // suffisant
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      final point = LatLng(pos.latitude, pos.longitude);
+
+      //on ne ecrase pas un lieu que l'utilisateur a deja choisi
+      if (!mounted || (!manual && _selected != null)) return;
+      _goTo(point, zoom: 12, addr: _coords(point));
+      _pointToAddr(point);
+    } catch (e) {
+      if (manual) _showMessage('Position indisponible : $e');
+      // Au démarrage : on reste silencieusement sur Orléans
+    }
   }
 
   Future<void> _onSearch(String query) async {
@@ -93,9 +143,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));  //affichage du warning
   }
 
+  String _coords(LatLng p) =>
+    '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}';
+
   //appelée quand on appuie longtemps a un endroit sur la map.
   void _selectPoint(LatLng point) {
-    final coords = '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}'; //Coordonées à afficher en attendant si une adresse existe
+    final coords = _coords(point); //Coordonées à afficher en attendant si une adresse existe
     _goTo(point, zoom: _mapController.mapController.camera.zoom, addr: coords);
     _pointToAddr(point);
   }
@@ -170,7 +223,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
                         const SizedBox(height: 8),
                         Expanded(child: _mode==1 ?
                         TempsView(service: _power, point: _selected!)
-                        : const Center(child: Text('Le mode activé est en WIP'),))
+                        : const Center(child: Text('Le mode activé est en WIP'),)),
                     ],
                   ),
                 ),
@@ -190,7 +243,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
     );
   }
 
-  Future<void> _chargerTemps(LatLng point) async {
+  /**Future<void> _chargerTemps(LatLng point) async {
     try {
       final res = await _power.temperatures(point);
       
@@ -205,6 +258,33 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
     } catch(e) {
     _showMessage('Températures indisonibles : $e');
     }
+  }*/
+
+    //méthodes pour gérer les favoris------------------
+
+  Future<void> _chargerFavoris() async {
+    try {
+      final f = await _favorisService.charger();
+      if (mounted) setState(() => _favoris = f);
+    } catch (_) {} // pas de favoris lisibles : on repart d'une liste vide
+  }
+
+  void _toggleFavori() {
+    final point = _selected;
+    if (point == null) return;
+    setState(() {
+      if (_estFavori) {
+        _favoris.removeWhere((p) => p.point == point);
+      } else {
+        _favoris.add(Place(name: _addr ?? _coords(point), point: point, details: _details));
+      }
+    });
+    _favorisService.sauver(_favoris);
+  }
+
+  void _supprimerFavori(Place p) {
+    setState(() => _favoris.remove(p));
+    _favorisService.sauver(_favoris);
   }
 
 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -213,7 +293,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      drawer: Drawer(),
+      drawer: FavorisDrawer(
+        favoris: _favoris,
+        onLocate: () => _locateDevice(manual: true),
+        onSelect: (p) => _goTo(p.point, addr: p.name, details: p.details),
+        onDelete: _supprimerFavori,
+      ),
       bottomNavigationBar: BottomAppBar(
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround, // pour répartir de manière propre les éléments
@@ -273,8 +358,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(fontSize: 10),
                                       ),
-                                      TextButton(onPressed: () => _popupPlusInfos(),
-                                      child: const Text('Plus d\'infos')),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          TextButton(onPressed: _popupPlusInfos, child: const Text("Plus d'infos")),
+                                          IconButton(
+                                            tooltip: 'Favori',
+                                            icon: Icon(_estFavori ? Icons.star : Icons.star_border),
+                                            onPressed: _toggleFavori,
+                                          ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                 ),

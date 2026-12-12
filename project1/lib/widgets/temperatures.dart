@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/temperature_annuelle.dart';
 import '../services/nasapower_services.dart';
 import '../logic/temperatures.dart';
+import '../constants/sources.dart';
 
 class TempsView extends StatefulWidget {
   final NasaPowerServices service;
@@ -63,7 +64,8 @@ class _TempsViewState extends State<TempsView> {
           Switch(value: _modeGraph, onChanged: (v) => setState(() => _modeGraph = v)),
           const Text('Graphique'),
         ],
-      )
+      ),
+      const SourceLabel([nasaPower]),
     ]);
   }
 
