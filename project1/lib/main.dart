@@ -20,6 +20,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:project1/widgets/temperatures.dart';
 import 'package:project1/services/favoris_services.dart';
 import 'package:project1/widgets/favoris_drawer.dart';
+import 'package:project1/constants/feux.dart';
+import 'package:project1/services/firms_services.dart';
+import 'package:project1/widgets/feux.dart';
 
 void main() {
   runApp(const MyApp());
@@ -54,6 +57,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
   late final _temp = NasaPowerTemperatureServices(client: _client, prefs: SharedPreferencesAsync());
   late final _enso = NasaPowerEnsoleillementServices(client: _client, prefs: SharedPreferencesAsync());
   late final _cre = CreServices(client: _client);
+  late final _firms = FirmsServices(client: _client, cle: firmsKey);
   LatLng? _selected;    //position selectionnée pour la map
   String? _addr; //adresse de la position selectionnée pour la map
   int _mode = 0;
@@ -232,7 +236,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
                         Expanded(child: _mode==1 ? TempsView(service: _temp, point: point)
                           : _mode==2 ? EnsoleillementView(service: _enso, point: point)
                           : _mode==3 ? RentabiliteView(ensoService: _enso, creService: _cre, point: point)
-                          : const Center(child: Text('Le mode activé est en WIP'),)),
+                          : _mode==4 ? FeuxView(service: _firms, point: point)
+                          : const Center(child: Text('Aucun mode choisi'),)),
                     ],
                   ),
                 ),
@@ -303,7 +308,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin{
             IconButton(color: _mode==3 ? Colors.green : Colors.grey,icon: const Icon(Icons.euro), tooltip: "Mode rendement toiture",
               onPressed: () => setState(() => {_mode == 3 ? _popupPlusInfos() : _mode = 3}),),
             IconButton(color: _mode==4 ? Colors.red : Colors.grey,icon: const Icon(Icons.local_fire_department_rounded), tooltip: "Mode feux de forets",
-              onPressed: () => setState(() => {_mode = 4}),),
+              onPressed: () => setState(() => {_mode == 4 ? _popupPlusInfos() : _mode = 4}),),
           ],
         ),
       ),
