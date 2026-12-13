@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ensoleillement.dart';
 import '../services/nasapower_ensoleillement_services.dart';
 import '../logic/ensoleillement.dart';
@@ -18,8 +19,26 @@ class _EnsoleillementViewState extends State<EnsoleillementView> {
   late final Future<Ensoleillement> _req = widget.service.ensoleillement(widget.point);
   final _surface = TextEditingController();
   final _puissance = TextEditingController();
+  final _prefs = SharedPreferencesAsync();
 
   static const _mois = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+  @override
+  void initState() {
+    super.initState();
+    _restaurer();
+  }
+
+  Future<void> _restaurer() async {
+    final surface = await _prefs.getString('surface');
+    final puissance = await _prefs.getString('puissance');
+    if (!mounted) return;
+    setState(() {
+      _surface.text = surface ?? "";
+      _puissance.text = puissance ?? "";
+    });
+  }
+
 
   @override
   void dispose() {
@@ -61,7 +80,11 @@ class _EnsoleillementViewState extends State<EnsoleillementView> {
         Expanded(child: TextField(
           controller: _surface,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() {}),
+          onChanged: (val) {
+            if(val.trim().isNotEmpty && double.tryParse(val)!=null)
+              _prefs.setString('surface', val);
+            setState(() {});
+          },
           decoration: InputDecoration(
             labelText: 'Surface',
             suffixText: 'm²',
@@ -72,7 +95,11 @@ class _EnsoleillementViewState extends State<EnsoleillementView> {
         Expanded(child:TextField(
           controller: _puissance,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() {}),
+          onChanged: (val) {
+            if(val.trim().isNotEmpty && double.tryParse(val)!=null)
+              _prefs.setString('puissance', val);
+            setState(() {});
+          },
           decoration: InputDecoration(
             labelText: 'Puissance crête',
             suffixText: 'kWc',
