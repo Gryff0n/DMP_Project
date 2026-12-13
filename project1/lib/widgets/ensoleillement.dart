@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:project1/constants/sources.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/ensoleillement.dart';
 import '../services/nasapower_ensoleillement_services.dart';
@@ -114,7 +115,7 @@ class _EnsoleillementViewState extends State<EnsoleillementView> {
       else ...[
         Text('${prodAnnuelle(prod).round()} kWh/an',
         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        Text('${kwcalc?.toStringAsFixed(1)} kwc${puissance==null ? "(déduits de la surface, rendement 20%)" : ""}\n Source : ${e.fromCache ? "cache" : "NASA POWER"}', textAlign: TextAlign.center),
+        Text('${kwcalc?.toStringAsFixed(1)} kwc${puissance==null ? " (déduits de la surface, rendement 20 %)" : ""}', textAlign: TextAlign.center),
         if (rendement!=null)
           Text(rendement>0.25 || rendement<0.17 ? 'Rendement de ${(rendement*100).toStringAsFixed(2)} %, vérifiez vos valeurs.'
           : 'Rendement des panneaux : ${(rendement*100).toStringAsFixed(2)} %.',
@@ -126,6 +127,7 @@ class _EnsoleillementViewState extends State<EnsoleillementView> {
               Text('${_mois[i]} : ${prod[i].toStringAsFixed(2)} kWh (${e.valMensuelle[i].toStringAsFixed(2)} kWh/m²/j)')
           ],
         )),
+        const SourceLabel([nasaPower]),
       ]
     ],
     );

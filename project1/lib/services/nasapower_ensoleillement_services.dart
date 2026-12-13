@@ -14,7 +14,7 @@ class NasaPowerEnsoleillementServices {
 
   Future<Ensoleillement> ensoleillement(LatLng point) async {
     final lat = point.latitude.toStringAsFixed(1);
-    final lon = point.latitude.toStringAsFixed(1);
+    final lon = point.longitude.toStringAsFixed(1);
     final cle = 'enso_${lat}_$lon';
 
     final enCache = await prefs.getString(cle);
