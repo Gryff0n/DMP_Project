@@ -3,15 +3,14 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/temperature_annuelle.dart';
-import '../models/place.dart';
 
-class NasaPowerServices {
+class NasaPowerTemperatureServices {
 
   static const int depuis = 1981;
   final http.Client client;
   final SharedPreferencesAsync prefs;
   
-  NasaPowerServices({required this.client, required this.prefs});
+  NasaPowerTemperatureServices({required this.client, required this.prefs});
 
   Future<Temperatures> temperatures(LatLng point) async {
     // On enlève de la précision avec toStringAsFixed car power renvoie dans un rayon de quelques kms

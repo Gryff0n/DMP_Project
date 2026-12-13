@@ -3,12 +3,12 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/temperature_annuelle.dart';
-import '../services/nasapower_services.dart';
+import '../services/nasapower_temperature_services.dart';
 import '../logic/temperatures.dart';
 import '../constants/sources.dart';
 
 class TempsView extends StatefulWidget {
-  final NasaPowerServices service;
+  final NasaPowerTemperatureServices service;
   final LatLng point;
 
   const TempsView({super.key, required this.service, required this.point});
