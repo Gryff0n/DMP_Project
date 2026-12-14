@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import '../../lib/constants/feux.dart';
 import '../../lib/logic/feux.dart';
