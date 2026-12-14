@@ -11,6 +11,8 @@ String diffDepuis(List<TemperatureAnnuelle> l) {
     moyFin += l[l.length-1-i].temp;
   }
   double res = (moyFin - moyDeb)/10;
+  if (res==0.0) 
+    return "Entre ${l.first.annee} et ${l.last.annee}, la température moyenne n'a pas changée.";
   String diff = res>0 ? "réchauffée" : "rafraîchie";
-  return "Entre ${l.first.annee} et ${l.last.annee}, la température moyenne s'est $diff de ${res.toStringAsFixed(1)} °C";
+  return "Entre ${l.first.annee} et ${l.last.annee}, la température moyenne s'est $diff de ${res.toStringAsFixed(1)}°C";
 }
