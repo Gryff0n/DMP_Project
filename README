@@ -1,1 +1,209 @@
-AAAAAAAAAAAAAA
+# Climat et solaire
+
+Application Flutter qui répond, pour n'importe quel lieu choisi par l'utilisateur, à quatre questions :
+
+1. De combien ce lieu s'est-il réchauffé depuis 1981 ?
+2. Combien d'énergie produiraient des panneaux solaires installés sur un toit à cet endroit ?
+3. En combien d'années une telle installation serait-elle amortie ?
+4. Combien de départs de feux les satellites y ont-ils détectés sur une période donnée ?
+
+Projet réalisé en binôme : **DOUCHET Loic** et **FELLOUH Corentin**.
+Dépôt Git : `https://github.com/Gryff0n/DMP_Project.git`.
+
+---
+
+## 1. Lancer l'application
+
+### Prérequis
+- Flutter (SDK récent, Dart 3 : le code utilise les records et les `switch` expressions)
+- Un appareil ou émulateur Android
+
+### Commandes
+
+```bash
+flutter pub get
+flutter run --dart-define=FIRMS_KEY=VOTRE_MAP_KEY
+```
+
+### Clé NASA FIRMS (obligatoire pour la fonctionnalité « feux »)
+
+1. Demander une `MAP_KEY` gratuite sur <https://firms.modaps.eosdis.nasa.gov/api/map_key/> (elle est envoyée par e-mail).
+2. La passer **à la compilation** avec `--dart-define=FIRMS_KEY=...` (lue dans `lib/constants/feux.dart` via `String.fromEnvironment`).
+
+La clé n'est écrite nulle part dans le dépôt. Sans clé, les trois autres fonctionnalités marchent et l'écran « feux » affiche un message d'erreur explicite.
+
+Pour VS Code, on peut mettre l'argument dans `.vscode/launch.json` (fichier non versionné) :
+`"args": ["--dart-define=FIRMS_KEY=VOTRE_MAP_KEY"]`.
+
+### Tests
+
+```bash
+flutter test
+```
+
+Les tests ne font aucun appel réseau (`MockClient` du package `http`).
+
+---
+
+## 2. Utilisation
+
+- **Choisir un lieu** : taper une adresse, une ville ou un pays dans la barre de recherche (si plusieurs lieux correspondent, une liste s'ouvre), ou faire un **appui long** sur la carte. Au démarrage, le lieu est initialisé avec la position de l'appareil si l'utilisateur l'autorise.
+- **Favoris** : étoile sur le marqueur pour ajouter/retirer un lieu. La liste est persistée (`shared_preferences`) et accessible via le bouton hamburger (Drawer), qui donne aussi « Ma position » et « Sources des données ».
+- **Les 4 fonctionnalités** : barre de navigation en bas (réchauffement, ensoleillement, rentabilité, feux). Un premier appui sélectionne le mode, un second appui ouvre la fenêtre de résultats pour le lieu choisi (le bouton « Plus d'infos » du marqueur ouvre la même fenêtre).
+- Le lieu est partagé entre les quatre modes : il n'est jamais ressaisi.
+
+---
+
+## 3. API utilisées
+
+| Donnée | Source | Endpoint | Clé |
+|---|---|---|---|
+| Températures (T2M) | NASA POWER | `/api/temporal/monthly/point` | non |
+| Ensoleillement (`ALLSKY_SFC_SW_DWN`) | NASA POWER | `/api/temporal/climatology/point` | non |
+| Feux actifs | NASA FIRMS | `/api/area/csv/{MAP_KEY}/{source}/{bbox}/{jours}/{date}` | oui |
+| Prix de l'électricité | CRE via data.gouv.fr (API tabulaire) | `tabular-api.data.gouv.fr/api/resources/{id}/data/` | non |
+| Géocodage (adresse → coordonnées, et inverse) | Nominatim (OpenStreetMap) | `/search`, `/reverse` | non |
+| Fond de carte | Tuiles OpenStreetMap (`flutter_map`) | `tile.openstreetmap.org` | non |
+| Tarif de rachat, prix d'installation | photovoltaique.info | valeurs reportées dans le code | — |
+
+### Respect des services gratuits
+- **Nominatim** : requête uniquement à la validation de la recherche (jamais à chaque frappe), plus un reverse-geocoding par appui long ; `User-Agent` identifiant l'application.
+- **Tuiles OSM** : `userAgentPackageName` renseigné et attribution « © OpenStreetMap contributors » affichée sur chaque carte.
+- **NASA POWER** : cache local (voir §5.4). Quand une réponse vient du cache, l'application l'indique brièvement.
+- **NASA FIRMS** : au plus ~19 requêtes pour une période de 3 mois (tranches de 5 jours), très loin de la limite de 5 000 transactions / 10 min.
+
+---
+
+## 4. Architecture
+
+```
+lib/
+  constants/   hypothèses et paramètres (solaire.dart, feux.dart, sources.dart)
+  models/      objets Dart typés (Place, TemperatureAnnuelle, Ensoleillement, TarifElec, DetectionFeu)
+  services/    un service par API ; renvoient des objets typés, reçoivent un http.Client injecté
+  logic/       fonctions pures (sans Flutter ni réseau) : moyennes, production, rentabilité, boîte géographique
+  widgets/     écrans (températures, ensoleillement, rentabilité, feux, drawer des favoris)
+  main.dart    carte, recherche, géolocalisation, favoris, navigation
+```
+
+- Les services exposent des méthodes statiques de lecture (`lireRep`, `lireCsv`) testables sans réseau.
+- Toutes les hypothèses chiffrées sont dans `constants/` (ou en paramètres nommés dans `logic/`), pas dans les widgets.
+
+---
+
+## 5. Méthodes et hypothèses de calcul
+
+### 5.1 Réchauffement (fonctionnalité 1)
+
+- Requête **mensuelle** (`monthly`) de `T2M` (température à 2 m, °C) de 1981 à la dernière année complète : bien plus léger qu'une requête journalière sur 45 ans. L'API ajoute un « 13ᵉ mois » (clé `AAAA13`) qui est la **moyenne annuelle** ; c'est elle qui est utilisée. Les valeurs `-999` (donnée manquante) sont ignorées.
+- **Mesure retenue** : moyenne des 10 dernières années − moyenne des 10 premières années. Justification : moyenner sur 10 ans lisse la variabilité d'une année à l'autre (une canicule ou un hiver froid isolé ne fausse pas le résultat), contrairement à une simple différence entre première et dernière année. Si moins de 20 années sont disponibles, l'application refuse de conclure.
+- Affichage : une carte par année (grille adaptative) ou un graphique, avec un interrupteur.
+- Les coordonnées sont arrondies à 0,01° (POWER interpole sur une grille de quelques dizaines de km).
+
+### 5.2 Production solaire (fonctionnalité 2)
+
+- **Paramètre** : `ALLSKY_SFC_SW_DWN` = rayonnement solaire descendant à la surface, **ciel réel** (nuages inclus), sur **surface horizontale**, en **kWh/m²/jour**, moyenne mensuelle sur la climatologie NASA. Le ciel clair (`CLRSKY`) est écarté car trop optimiste.
+- **Modèle** : pour chaque mois,
+
+  `production_mois (kWh) = irradiation (kWh/m²/j) × nb_jours × P_crête (kWc) × PR`
+
+  C'est valable car 1 kWh/m²/j correspond à 1 « heure de plein soleil » (1 kW/m², conditions standard de test des modules).
+- **Puissance crête** : saisie directement en kWc, ou déduite de la surface : `kWc = surface (m²) × rendement`, avec un **rendement de module de 20 %** (les modules courants vont de 18 % à ~23 %). Si surface et kWc sont saisis, l'application affiche le rendement implicite et alerte s'il sort de 17–25 %.
+- **Ratio de performance PR = 0,8** : regroupe les pertes de l'installation (température des cellules, onduleur, câblage, salissures, ombrages légers). Valeur usuelle comprise entre 0,75 et 0,85.
+- **Limites** : pas de prise en compte de l'orientation et de l'inclinaison (irradiation horizontale utilisée telle quelle), ni des ombres portées. Ordre de grandeur à comparer avec [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/fr/) (par exemple pour Orléans : ordre de 1 000 à 1 100 kWh/kWc/an ; **à compléter avec votre comparaison**).
+- Cache et arrondi : coordonnées à 0,1°.
+
+### 5.3 Rentabilité (fonctionnalité 3)
+
+**Gain de l'année n** (n ≥ 1) :
+
+```
+production(n) = production(1) × (1 − dégradation)^(n−1)
+prix(n)       = prix_kWh × (1 + évolution)^(n−1)
+gain(n)       = production(n) × [ autoconso × prix(n) + (1 − autoconso) × tarif_rachat ]
+```
+
+Chaque kWh autoconsommé évite d'acheter un kWh au réseau ; chaque kWh injecté est payé au tarif de rachat. On cumule les gains année après année, en partant de `−coût`. Le **temps de retour** est la première année où le cumul devient positif, **interpolé linéairement** à l'intérieur de l'année (ex. 11,4 ans). Si le cumul n'est jamais positif sur l'horizon de 30 ans, l'application affiche « Non amorti en 30 ans ».
+
+| Hypothèse | Valeur par défaut | Modifiable | Fichier |
+|---|---|---|---|
+| Prix du kWh | tarif réglementé **Base** CRE en vigueur, **TTC** | non (récupéré par API) | `cre_services.dart` |
+| Puissance souscrite pour le tarif | 6 kVA (cas le plus fréquent pour un particulier) | non | `constants/solaire.dart` |
+| Tarif de rachat du surplus | **0,011 €/kWh HT** | non | `constants/solaire.dart` |
+| Taux d'autoconsommation | 50 % | oui (curseur) | `constants/solaire.dart` |
+| Coût de l'installation | estimation par table (ci-dessous) | **oui (champ « coût du devis »)** | `constants/solaire.dart` |
+| Dégradation des panneaux | 0,5 %/an | non | `constants/solaire.dart` |
+| Hausse annuelle du prix de l'électricité | 2 %/an | non | `constants/solaire.dart` |
+| Horizon de calcul | 30 ans | non | `constants/solaire.dart` |
+
+**Tarif de l'électricité (CRE).** Le CSV est hébergé sur cre.fr, qui n'autorise pas le CORS ; on passe donc par l'API tabulaire de data.gouv.fr (qui expose le même fichier en JSON). On filtre `P_SOUSCRITE = 6`, on trie par `DATE_DEBUT` décroissant, puis on retient la ligne **en vigueur aujourd'hui** : `DATE_DEBUT ≤ aujourd'hui` et (`DATE_FIN` absente ou `≥ aujourd'hui`) ; en cas de chevauchement, la plus récente. On utilise `PART_VARIABLE_TTC` (€/kWh). L'abonnement n'est pas pris en compte : il est payé avec ou sans panneaux, donc il n'influence pas le gain.
+
+**Tarif de rachat.** Arrêté du 1er juin 2026 (régime S21), applicable aux demandes de contrat à partir du **5 juin 2026** : 1,1 c€/kWh HT, garanti 20 ans, indexé de 2 %/an, sans prime à l'investissement ni prime à l'autoconsommation. Source : [photovoltaique.info](https://www.photovoltaique.info/). Simplifications : le tarif est supposé constant (l'indexation de 2 %/an n'est pas appliquée, hypothèse prudente vu le poids faible du surplus) et la TVA n'est pas modélisée.
+
+**Prix de l'installation.** Aucune API publique : valeurs de référence **datées de 2026**, interpolées linéairement entre les points (prix en €/kWc TTC pose comprise, installation résidentielle) :
+
+| Puissance | Prix |
+|---|---|
+| 1 kWc | 3 200 €/kWc *(hypothèse : les petites installations coûtent plus cher au kWc)* |
+| 3 kWc | 2 500 €/kWc (soit 7 500 €, ordre de grandeur donné par l'énoncé pour 2026) |
+| 6 kWc | 2 000 €/kWc |
+| 9 kWc | 1 800 €/kWc |
+
+Hors de l'intervalle [1 ; 9] kWc, on applique le prix du point le plus proche. **À compléter : citer les baromètres de devis / pages photovoltaique.info consultés pour 1, 6 et 9 kWc, avec leur date.** L'utilisateur peut remplacer l'estimation par le montant de son devis.
+
+### 5.4 Cache
+
+Les réponses NASA POWER sont stockées dans `shared_preferences`, clé = paramètre + coordonnées arrondies (+ dernière année demandée pour les températures, afin que le cache se renouvelle chaque année). Les températures ne sont mises en cache que si la série est complète. L'interface affiche « Données lues depuis le cache » quand c'est le cas.
+
+### 5.5 Feux de forêt (fonctionnalité 4)
+
+- **Capteur** : VIIRS S-NPP (`VIIRS_SNPP_NRT` pour le temps quasi réel, `VIIRS_SNPP_SP` pour l'archive).
+- **Choix NRT / SP** : par tranche de dates, SP si la tranche se termine il y a plus de 60 jours, NRT sinon (heuristique : l'archive SP est consolidée avec quelques semaines à mois de retard).
+- **Zone** : rectangle de ±25 km autour du lieu, au format `ouest,sud,est,nord`. Un degré de latitude vaut ~111,32 km partout ; un degré de longitude vaut `111,32 × cos(latitude)` km. La demi-largeur en longitude est donc `km / (111,32 × cos(lat))` degrés : la boîte est plus large en degrés à Lille qu'à l'équateur. Limite : un rectangle qui franchit l'antiméridien n'est pas géré.
+- **Durée** : l'API « area » accepte au plus 5 jours par requête (`DAY_RANGE` de 1 à 5). Une période est découpée en tranches de 5 jours, interrogées en parallèle, puis concaténées (ex. : 92 jours = 19 requêtes).
+- **Périodes proposées** : 7, 30 ou 90 derniers jours, ou l'été 2026 (1er juin – 31 août).
+- **Affichages** : nombre de détections, carte, jour le plus actif, intensité (FRP, en MW) de la détection la plus forte.
+- **Attention** : une détection est un **pixel chaud**, pas un incendie : un même feu produit souvent de nombreuses détections. Ce rappel est affiché dans l'application.
+
+---
+
+## 6. Version Web et CORS
+
+Le projet vise Android. Pour une version Web, il faudrait vérifier chaque API :
+
+| API | Autorise le CORS ? |
+|---|---|
+| NASA POWER | à vérifier  |
+| NASA FIRMS | à vérifier  |
+| tabular-api.data.gouv.fr | oui (d'après l'énoncé) |
+| cre.fr (CSV brut) | non (d'après l'énoncé) |
+| Nominatim | à vérifier  |
+| Tuiles OSM | à vérifier  |
+
+
+---
+
+## 7. Limites connues
+
+- Irradiation horizontale : pas d'orientation ni d'inclinaison du toit.
+- Les périodes de la fonctionnalité « feux » sont prédéfinies ; le rayon est fixé à 25 km.
+- Le choix NRT / SP repose sur un seuil fixe, pas sur l'API `data_availability`.
+- Puissance souscrite fixée à 6 kVA pour le tarif.
+- Prix d'installation : valeurs de référence, non issues d'une API.
+
+---
+
+## 8. Utilisation d'outils d'IA
+
+Le projet à été fait avec assistance IA, sur le développement et tout particulièrement sur le débuggage. 
+
+---
+
+## 9. Sources des données
+
+- NASA POWER : <https://power.larc.nasa.gov/>
+- NASA FIRMS : <https://firms.modaps.eosdis.nasa.gov/>
+- CRE, via data.gouv.fr : <https://www.data.gouv.fr/datasets/5d31900f8b4c41338237ac8f/>
+- photovoltaique.info : <https://www.photovoltaique.info/>
+- OpenStreetMap / Nominatim : <https://www.openstreetmap.org/copyright> — © OpenStreetMap contributors
+- Comparaison de production : PVGIS <https://re.jrc.ec.europa.eu/pvg_tools/fr/>
